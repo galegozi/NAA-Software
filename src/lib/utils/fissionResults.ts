@@ -42,6 +42,15 @@ export type FissionResult = {
 	f: number;
 	/** Factor multiplying `C_fissile^S` inside `k · (…)`. */
 	fStandard: number;
+	/**
+	 * The factor chosen in Step 1 (catalog row or hand-entered). For every isotope
+	 * but La-140 it is used as-is (`f === fStandard === baseFactor`); for La-140 on
+	 * the special correction it is the constant `A` that the Ba-140 → La-140
+	 * in-growth turns into the per-sample `fStandard` / `f`.
+	 */
+	baseFactor: number;
+	/** Absolute `±` on `baseFactor` (0 when none was given). */
+	baseFactorUncertainty: number;
 	/** True when `f` / `fStandard` came from the La-140 Ba-140-precursor in-growth. */
 	isLanthanum: boolean;
 	k: number;
@@ -204,6 +213,8 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 				unit,
 				f: choice.factor,
 				fStandard: choice.factor,
+				baseFactor: choice.factor,
+				baseFactorUncertainty: numberOr(choice.uncertainty),
 				isLanthanum: lanthanum,
 				k,
 				fissileSymbol,

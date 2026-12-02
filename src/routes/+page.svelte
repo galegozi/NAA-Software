@@ -1240,6 +1240,11 @@
 		}
 	}
 
+	/** Display label for a concentration unit (`ppm` → `µg/g`, `percentage` → `%`). */
+	function displayConcentrationUnit(unit: ConcUnitType | string | undefined): string {
+		return unit === 'ppm' ? 'µg/g' : unit === 'percentage' ? '%' : (unit ?? '');
+	}
+
 	// ---- Fission-interference correction ----------------------------------
 
 	function fissionAnchorId(index: number): string {
@@ -3440,15 +3445,22 @@
 					'Isotope',
 					'Unknown',
 					'Fissile parent',
-					'f',
-					'k',
-					'C_target^S',
-					'C_fissile^S',
-					'C_fissile^U',
+					'Correction method',
+					'Step 1 factor',
+					'Step 1 factor uncertainty',
+					'f_S (factor applied to the standard)',
+					'f_U (factor applied to the unknown)',
+					'k (combined correction factor)',
+					'Unit',
+					'C_target^S (target in the standard)',
+					'C_fissile^S (uranium in the standard)',
+					'C_fissile^U (uranium in the unknown)',
 					'Uncorrected',
 					'Uncorrected uncertainty',
+					'Fission contribution (corrected - uncorrected)',
 					'Corrected',
-					'Corrected uncertainty'
+					'Corrected uncertainty',
+					'Corrected uncertainty (%)'
 				]
 					.map(escapeCSV)
 					.join(',')
@@ -3459,15 +3471,24 @@
 						getResultColumnName(isotopeInfo[r.isotopeIndex], r.isotopeIndex),
 						materials.unknown[r.unknownIndex]?.NETL_code || `Unknown ${r.unknownIndex + 1}`,
 						r.fissileElementLabel,
-						r.f,
+						r.isLanthanum
+							? 'Special (La-140 Ba-140 in-growth, thermal only)'
+							: 'Standard (flat factor)',
+						r.baseFactor,
+						r.baseFactorUncertainty,
+						r.fStandard.toPrecision(4),
+						r.f.toPrecision(4),
 						r.k.toPrecision(4),
+						displayConcentrationUnit(r.unit),
 						roundResult(r.cTargetStandard),
 						roundResult(r.cFissileStandard),
 						roundResult(r.cFissileUnknown),
 						roundResult(r.uncorrected),
 						roundToMatch(r.uncorrectedUncertaintyAbsolute, r.uncorrected),
+						roundToMatch(r.corrected - r.uncorrected, r.uncorrected),
 						roundResult(r.corrected),
-						roundToMatch(r.correctedUncertaintyAbsolute, r.corrected)
+						roundToMatch(r.correctedUncertaintyAbsolute, r.corrected),
+						r.correctedUncertaintyPercent.toPrecision(3)
 					]
 						.map(escapeCSV)
 						.join(',')
@@ -5080,27 +5101,101 @@
 
 			{#if appliedFissionResults.length > 0 || blockedFissionResults.some((r) => !r.needsFissileInput && !r.needsBariumHalfLife)}
 				<h3 class="text-xl font-bold">Fission interference corrections</h3>
-				<p class="mt-1 mb-2 text-sm">
-					C<sub>target</sub><sup>U</sup> = k · (C<sub>target</sub><sup>S</sup> + f<sub>S</sub> · C<sub
-						>fissile</sub
-					><sup>S</sup>) − f<sub>U</sub> · C<sub>fissile</sub><sup>U</sup>. Concentrations shown in
-					the target isotope’s unit; k is the combined correction factor. f is the Step 1 factor (f<sub
-						>S</sub
-					>
-					= f<sub>U</sub>), except for La-140 on the special (thermal-only) correction, where it is
-					computed per sample from the Ba-140 → La-140 in-growth so f<sub>S</sub> and f<sub>U</sub> differ.
-				</p>
+				<div class="mt-1 mb-3 space-y-2 text-sm">
+					<p>
+						When a sample contains uranium, uranium fission produces some of the same isotope you
+						are measuring (for example Ce-141 or La-140). That extra activity is counted in both the
+						reference material (the standard, “S”) and the unknown (“U”), so the plain comparative
+						result is too high. Each row below removes that fission contribution using:
+					</p>
+					<p class="rounded bg-surface-500/10 px-3 py-2 text-center font-mono">
+						C<sub>target</sub><sup>U</sup> = k · (C<sub>target</sub><sup>S</sup> + f<sub>S</sub> · C<sub
+							>U-parent</sub
+						><sup>S</sup>) − f<sub>U</sub> · C<sub>U-parent</sub><sup>U</sup>
+					</p>
+					<p>
+						In words: take the target isotope's apparent concentration in the standard (its true
+						value plus what fission added there), scale it to the unknown with k, then subtract what
+						fission added in the unknown.
+					</p>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+						<dt class="font-semibold">Step 1 factor</dt>
+						<dd>
+							The fission-interference factor you chose in Step 1 (from the catalog or entered by
+							hand), with its uncertainty. It is unitless: how much of the target isotope fission
+							appears to add per unit of uranium.
+						</dd>
+						<dt class="font-semibold">f<sub>S</sub> (standard)</dt>
+						<dd>The factor applied to the uranium in the reference material.</dd>
+						<dt class="font-semibold">f<sub>U</sub> (unknown)</dt>
+						<dd>
+							The factor applied to the uranium in the unknown. With the <em>standard correction</em
+							>
+							(a flat factor) f<sub>S</sub> = f<sub>U</sub> = the Step 1 factor. With the
+							<em>special La-140 correction</em> (thermal irradiation only), La-140 from fission
+							builds up from its parent Ba-140, so the factor depends on each sample's own
+							irradiation and decay times. f<sub>S</sub> and f<sub>U</sub> are then calculated separately
+							from the Step 1 factor and are usually different. That is why a La-140 row shows two different
+							values.
+						</dd>
+						<dt class="font-semibold">k</dt>
+						<dd>
+							The combined correction factor from the normal comparative calculation (mass, decay,
+							saturation, dead time and fluence corrections), so that uncorrected = k · C<sub
+								>target</sub
+							><sup>S</sup>.
+						</dd>
+						<dt class="font-semibold">C<sub>target</sub><sup>S</sup></dt>
+						<dd>The known concentration of the target element in the reference material.</dd>
+						<dt class="font-semibold">C<sub>U-parent</sub><sup>S</sup></dt>
+						<dd>The uranium concentration in the reference material.</dd>
+						<dt class="font-semibold">C<sub>U-parent</sub><sup>U</sup></dt>
+						<dd>
+							The uranium concentration in the unknown: your analysed uranium result if you have
+							one, otherwise the value you entered by hand.
+						</dd>
+						<dt class="font-semibold">Fission contribution</dt>
+						<dd>
+							Corrected − uncorrected: how much the correction changed the result (usually negative,
+							because fission inflated the uncorrected value).
+						</dd>
+						<dt class="font-semibold">Corrected ±</dt>
+						<dd>
+							The uncertainty combines, in quadrature, the relative uncertainties of the target
+							result, the uranium result in the unknown, and the Step 1 factor.
+						</dd>
+					</dl>
+					<p>
+						All concentrations in a row use that target isotope's unit (uranium values are converted
+						to it), so you can plug the numbers straight into the formula.
+					</p>
+				</div>
 				<div class="overflow-x-auto">
 					<table class="table-auto border-collapse border border-surface-300-700 text-sm">
 						<thead>
 							<tr>
-								{#each ['Isotope', 'Unknown', 'Fissile parent', 'f', 'k', 'C_target^S', 'C_fissile^S', 'C_fissile^U', 'Uncorrected', 'Corrected'] as heading (heading)}
-									<th class="border border-surface-300-700 px-3 py-1 text-center">{heading}</th>
+								{#each [{ label: 'Isotope', sub: 'and correction method' }, { label: 'Unknown sample', sub: '' }, { label: 'Fissile parent', sub: '' }, { label: 'Step 1 factor', sub: 'value ± uncertainty, unitless' }, { label: 'f_S', sub: 'factor applied to the standard' }, { label: 'f_U', sub: 'factor applied to the unknown' }, { label: 'k', sub: 'combined correction factor' }, { label: 'C_target^S', sub: 'target in the standard' }, { label: 'C_U-parent^S', sub: 'uranium in the standard' }, { label: 'C_U-parent^U', sub: 'uranium in the unknown' }, { label: 'Uncorrected', sub: 'k · C_target^S ± uncertainty' }, { label: 'Fission contribution', sub: 'corrected − uncorrected' }, { label: 'Corrected', sub: '± uncertainty (relative %)' }] as heading (heading.label)}
+									<th class="border border-surface-300-700 px-3 py-1 text-center align-bottom">
+										{#if heading.label.startsWith('C_')}
+											{@const [base, sup] = heading.label.slice(2).split('^')}
+											C<sub>{base}</sub><sup>{sup}</sup>
+										{:else if heading.label === 'f_S' || heading.label === 'f_U'}
+											f<sub>{heading.label.slice(2)}</sub>
+										{:else}
+											{heading.label}
+										{/if}
+										{#if heading.sub}
+											<span class="block text-xs font-normal text-surface-600-400"
+												>{heading.sub}</span
+											>
+										{/if}
+									</th>
 								{/each}
 							</tr>
 						</thead>
 						<tbody>
 							{#each [...fissionResults.values()].filter((r) => r.applied || !r.needsFissileInput) as result (result.isotopeIndex + ':' + result.unknownIndex)}
+								{@const unitLabel = displayConcentrationUnit(result.unit)}
 								<tr>
 									<td class="border border-surface-300-700 px-3 py-1">
 										{getResultColumnName(isotopeInfo[result.isotopeIndex], result.isotopeIndex)}
@@ -5113,41 +5208,68 @@
 									<td class="border border-surface-300-700 px-3 py-1"
 										>{result.fissileElementLabel}</td
 									>
-									<td class="border border-surface-300-700 px-3 py-1 text-right">
-										{#if result.isLanthanum}
-											{result.fStandard.toPrecision(3)} / {result.f.toPrecision(3)}
-										{:else}
-											{result.f}
-										{/if}
+									<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap">
+										{result.baseFactor}{#if result.baseFactorUncertainty > 0}
+											± {result.baseFactorUncertainty}{/if}
 									</td>
 									{#if result.applied}
+										<td
+											class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+										>
+											{result.fStandard.toPrecision(4)}
+											<span class="block text-xs text-surface-600-400">
+												{result.isLanthanum
+													? 'from Ba-140 in-growth (standard timing)'
+													: 'same as Step 1 factor'}
+											</span>
+										</td>
+										<td
+											class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+										>
+											{result.f.toPrecision(4)}
+											<span class="block text-xs text-surface-600-400">
+												{result.isLanthanum
+													? 'from Ba-140 in-growth (this unknown’s timing)'
+													: 'same as Step 1 factor'}
+											</span>
+										</td>
 										<td class="border border-surface-300-700 px-3 py-1 text-right"
 											>{result.k.toPrecision(4)}</td
 										>
-										<td class="border border-surface-300-700 px-3 py-1 text-right"
-											>{roundResult(result.cTargetStandard)}</td
+										<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+											>{roundResult(result.cTargetStandard)} {unitLabel}</td
 										>
-										<td class="border border-surface-300-700 px-3 py-1 text-right"
-											>{roundResult(result.cFissileStandard)}</td
+										<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+											>{roundResult(result.cFissileStandard)} {unitLabel}</td
 										>
-										<td class="border border-surface-300-700 px-3 py-1 text-right"
-											>{roundResult(result.cFissileUnknown)}</td
+										<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+											>{roundResult(result.cFissileUnknown)} {unitLabel}</td
 										>
-										<td class="border border-surface-300-700 px-3 py-1 text-right"
+										<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
 											>{roundResult(result.uncorrected)} ± {roundToMatch(
 												result.uncorrectedUncertaintyAbsolute,
 												result.uncorrected
-											)}</td
+											)}
+											{unitLabel}</td
 										>
-										<td class="border border-surface-300-700 px-3 py-1 text-right font-bold"
+										<td class="border border-surface-300-700 px-3 py-1 text-right whitespace-nowrap"
+											>{roundToMatch(result.corrected - result.uncorrected, result.uncorrected)}
+											{unitLabel}</td
+										>
+										<td
+											class="border border-surface-300-700 px-3 py-1 text-right font-bold whitespace-nowrap"
 											>{roundResult(result.corrected)} ± {roundToMatch(
 												result.correctedUncertaintyAbsolute,
 												result.corrected
-											)}</td
+											)}
+											{unitLabel}
+											<span class="block text-xs font-normal text-surface-600-400"
+												>({result.correctedUncertaintyPercent.toPrecision(3)}%)</span
+											></td
 										>
 									{:else}
-										<td class="border border-surface-300-700 px-3 py-1 text-center" colspan="6"
-											>{result.note}</td
+										<td class="border border-surface-300-700 px-3 py-1 text-center" colspan="9"
+											><strong>Not applied:</strong> {result.note}</td
 										>
 									{/if}
 								</tr>
