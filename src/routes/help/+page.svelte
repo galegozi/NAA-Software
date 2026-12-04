@@ -233,8 +233,9 @@
 					new isotope and reference material at once, in the right order.
 				</li>
 				<li>
-					<strong>Expand for debug information</strong> — the full intermediate values, if you want to
-					check the working.
+					<strong>Calculation details</strong> — pick any result to see its full worked calculation (formula,
+					your numbers, answer, and where the uncertainty comes from), a table of every input and where
+					it came from, and the raw data for troubleshooting.
 				</li>
 			</ul>
 		</div>

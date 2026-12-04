@@ -83,6 +83,32 @@ export type FissionResult = {
 	 */
 	needsBariumHalfLife: boolean;
 	note: string;
+	/** Where the Step 1 factor came from: the catalog table or typed by hand. */
+	factorSource: 'table' | 'manual';
+	/**
+	 * Relative (fractional) uncertainties that `correctedUncertaintyPercent`
+	 * combines in quadrature: the target's own comparative-NAA result, the
+	 * fissile element in the unknown, and the Step 1 factor. 0 when not given.
+	 */
+	relTarget: number;
+	relFissile: number;
+	relFactor: number;
+	/** Where `cFissileStandard` came from: the reference's certified value, or typed by hand. */
+	fissileStandardSource: 'reference' | 'manual' | null;
+	/** Where `cFissileUnknown` came from: the analysed fissile isotope's result, or typed by hand. */
+	fissileUnknownSource: 'analysed' | 'manual' | null;
+	/**
+	 * La-140 special correction only: the in-growth inputs (all in seconds /
+	 * per second) used to turn `baseFactor` into `fStandard` / `f`.
+	 */
+	lanthanumInputs: {
+		lambdaBa: number;
+		lambdaLa: number;
+		halfIrradiationStandard: number;
+		halfIrradiationUnknown: number;
+		decayTimeStandard: number;
+		decayTimeUnknown: number;
+	} | null;
 };
 
 export type FissionResultsContext = {
@@ -230,7 +256,14 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 				correctedUncertaintyPercent: numberOr(comp.unknownConcentrationUncertainty),
 				needsFissileInput: false,
 				needsBariumHalfLife: false,
-				note: ''
+				note: '',
+				factorSource: choice.mode === 'manual' ? 'manual' : 'table',
+				relTarget: numberOr(comp.unknownConcentrationUncertainty) / 100,
+				relFissile: 0,
+				relFactor: 0,
+				fissileStandardSource: null,
+				fissileUnknownSource: null,
+				lanthanumInputs: null
 			};
 
 			if (!fissileSymbol) {
@@ -244,6 +277,7 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 			// flat factor (f_S === f_U === choice.factor).
 			let fStandard = choice.factor;
 			let fUnknown = choice.factor;
+			let lanthanumInputs: FissionResult['lanthanumInputs'] = null;
 			if (lanthanum) {
 				if (!(lambdaLa > 0)) {
 					out.set(key, {
@@ -269,6 +303,14 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 					});
 					continue;
 				}
+				lanthanumInputs = {
+					lambdaBa,
+					lambdaLa,
+					halfIrradiationStandard: mStandard,
+					halfIrradiationUnknown: mUnknown,
+					decayTimeStandard: numberOr(ref.decayTime),
+					decayTimeUnknown: numberOr(ctx.unknowns[ui]?.decayTime)
+				};
 				const envelope = { constant: choice.factor, lambdaBa, lambdaLa };
 				fStandard = lanthanumFissionFactor({
 					...envelope,
@@ -288,16 +330,20 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 
 			// C_fissile^S — the target's linked reference, else hand-entered.
 			let mfFissileS: number | null = null;
+			let fissileStandardSource: FissionResult['fissileStandardSource'] = null;
 			const refFissileStandard =
 				fi !== null ? nonNegativeOrNull(ref.knownConcentration?.[fi]) : null;
 			if (fi !== null && refFissileStandard !== null && refFissileStandard > 0) {
 				mfFissileS = concentrationToMassFraction(refFissileStandard, ref.concentrationUnits?.[fi]);
+				fissileStandardSource = 'reference';
 			} else if (manual && nonNegativeOrNull(manual.inStandard) !== null) {
 				mfFissileS = concentrationToMassFraction(manual.inStandard as number, manual.unit);
+				fissileStandardSource = 'manual';
 			}
 
 			// C_fissile^U — the fissile isotope's computed result, else hand-entered.
 			let mfFissileU: number | null = null;
+			let fissileUnknownSource: FissionResult['fissileUnknownSource'] = null;
 			let relFissile = 0;
 			const fissileComp = fi !== null ? ctx.everythingComp[fi]?.[ui] : undefined;
 			if (fi !== null && fissileComp && Number.isFinite(fissileComp.unknownConcentration)) {
@@ -306,11 +352,13 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 					ctx.references[ctx.linkedReferenceIndex(fi)]?.concentrationUnits?.[fi]
 				);
 				relFissile = numberOr(fissileComp.unknownConcentrationUncertainty) / 100;
+				fissileUnknownSource = 'analysed';
 			} else {
 				const entry = manual?.inUnknown?.[ui];
 				const value = nonNegativeOrNull(entry?.value);
 				if (value !== null) {
 					mfFissileU = concentrationToMassFraction(value, manual!.unit);
+					fissileUnknownSource = 'manual';
 					if (value > 0 && nonNegativeOrNull(entry?.uncertainty) !== null) {
 						relFissile = (entry!.uncertainty as number) / value;
 					}
@@ -324,6 +372,9 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 				const need = `the ${fissileElementLabel} concentration ${missing.join(' and ')}`;
 				out.set(key, {
 					...base,
+					lanthanumInputs,
+					fissileStandardSource,
+					fissileUnknownSource,
 					needsFissileInput: true,
 					note: analysed
 						? `The fission correction needs ${need}.`
@@ -345,7 +396,7 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 
 			// Pythagorean norm of the relative uncertainties: predicted target,
 			// predicted fissile, and the fission factor.
-			const relTarget = numberOr(comp.unknownConcentrationUncertainty) / 100;
+			const relTarget = base.relTarget;
 			const relFactor =
 				choice.uncertainty > 0 && choice.factor !== 0
 					? choice.uncertainty / Math.abs(choice.factor)
@@ -359,6 +410,11 @@ export function computeFissionResults(ctx: FissionResultsContext): Map<string, F
 			out.set(key, {
 				...base,
 				applied: true,
+				relFissile,
+				relFactor,
+				fissileStandardSource,
+				fissileUnknownSource,
+				lanthanumInputs,
 				f: fUnknown,
 				fStandard,
 				// C_fissile^S / C_fissile^U shown in the target unit so the printed formula is literal.

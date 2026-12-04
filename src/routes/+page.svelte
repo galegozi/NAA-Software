@@ -9,6 +9,10 @@
 	import RefMatInfo from '$lib/components/refMatInfo.svelte';
 	import CollapsibleCard from '$lib/components/CollapsibleCard.svelte';
 	import ComputedDisplay from '$lib/components/ComputedDisplay.svelte';
+	import CalculationDetails, {
+		type FissionInputSummary
+	} from '$lib/components/CalculationDetails.svelte';
+	import { fmt as formatNumber } from '$lib/utils/calculationBreakdown.js';
 	import ProgressIndicator from '$lib/components/ProgressIndicator.svelte';
 	import IsotopeViewer from '$lib/components/IsotopeViewer.svelte';
 	import ReferenceMaterialViewer from '$lib/components/ReferenceMaterialViewer.svelte';
@@ -2236,6 +2240,54 @@
 			bariumDecayConstant
 		})
 	);
+
+	/** Step 1 fission choices, summarised for the Review step's "Calculation details". */
+	let calculationFissionInputs = $derived<FissionInputSummary[]>(
+		fissionCandidates.map((candidate) => {
+			const choice = candidate.choice;
+			const special = isLanthanum140(candidate.isotope) && choice?.useSpecialCorrection !== false;
+			return {
+				isotopeIndex: candidate.index,
+				method: !choice
+					? 'Not reviewed yet'
+					: choice.mode === 'none'
+						? 'No correction'
+						: special
+							? 'La-140 special (Ba-140 in-growth)'
+							: 'Flat factor',
+				factor:
+					choice && choice.mode !== 'none'
+						? `${formatNumber(choice.factor)} ± ${formatNumber(choice.uncertainty ?? 0)}`
+						: '—',
+				source: !choice
+					? '—'
+					: choice.mode === 'table'
+						? 'Fission-correction table (catalog)'
+						: choice.mode === 'manual'
+							? 'Typed in by hand'
+							: '—',
+				parent: choice?.fissileNuclide || '—'
+			};
+		})
+	);
+
+	/** Ba-140 half-life the La-140 special correction used, and where it came from. */
+	let calculationBariumSource = $derived.by<string | undefined>(() => {
+		if (![...fissionResults.values()].some((r) => r.isLanthanum) || bariumDecayConstant === null) {
+			return undefined;
+		}
+		const typed = fissionBariumHalfLife.value && fissionBariumHalfLife.value > 0;
+		if (typed && !fissionBariumHalfLifeIsAuto) {
+			return `${fissionBariumHalfLife.value} ${fissionBariumHalfLife.unit}, typed in by hand`;
+		}
+		const resolved = resolvedBariumHalfLife;
+		if (!resolved) {
+			return undefined;
+		}
+		return `${resolved.value} ${resolved.unit}, from ${
+			resolved.source === 'isotope' ? 'your analysed Ba-140 isotope' : 'the shared catalog'
+		}`;
+	});
 
 	let appliedFissionResults = $derived(
 		[...fissionResults.values()].filter((result) => result.applied)
@@ -5374,26 +5426,36 @@
 				<br />
 			{/if}
 
-			<details class="mt-4 rounded border border-surface-300-700 p-3">
-				<summary class="cursor-pointer font-semibold">Expand for debug information</summary>
-				<div class="mt-3 space-y-4">
-					<ComputedDisplay title="Isotope Information" data={isotopeInfo} />
-					<ComputedDisplay title="Material Information" data={materials} />
-					<ComputedDisplay level={4} title="Isotope Computed Values" data={isoComp} />
-					<ComputedDisplay level={4} title="Material Computed Values" data={matComp} />
-					<ComputedDisplay
-						level={4}
-						title="Material and Isotope Computed Values"
-						data={matIsoComp}
-					/>
-					<ComputedDisplay level={4} title="Multi Material Computed Values" data={multiMatComp} />
-					<ComputedDisplay
-						level={4}
-						title="Computed Values that use everything"
-						data={everythingComp}
-					/>
-				</div>
-			</details>
+			<CalculationDetails
+				isotopes={isotopeInfo}
+				mathIsotopes={mathIsotopeInfo}
+				isotopeLabels={isotopeInfo.map((iso, i) => getIsotopeDisplayName(iso, i))}
+				isotopeSources={isotopeInfo.map((iso) => (iso.id ? 'Shared catalog' : 'Typed in by hand'))}
+				proxyLabels={proxyByIsotope.map((proxy) => proxy?.label ?? null)}
+				references={materials.reference}
+				referenceSources={materials.reference.map((_, r) =>
+					referenceCatalogItemIds[r] ? 'Shared catalog' : 'Typed in by hand'
+				)}
+				unknowns={materials.unknown}
+				linkedReference={isotopeInfo.map((_, i) => getLinkedReferenceIndex(i))}
+				measured={isotopeInfo.map((_, i) =>
+					materials.unknown.map((_, u) => Boolean(everythingComp[i]?.[u]))
+				)}
+				{fissionResults}
+				fissionInputs={calculationFissionInputs}
+				bariumSource={calculationBariumSource}
+				rawData={{
+					isotopes: isotopeInfo,
+					isotopesUsedInMath: mathIsotopeInfo,
+					materials,
+					isotopeComputed: isoComp,
+					materialComputed: matComp,
+					materialIsotopeComputed: matIsoComp,
+					multiMaterialComputed: multiMatComp,
+					everythingComputed: everythingComp,
+					fissionResults: [...fissionResults.values()]
+				}}
+			/>
 			<br />
 		{/if}
 
