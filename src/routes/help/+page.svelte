@@ -233,8 +233,9 @@
 					new isotope and reference material at once, in the right order.
 				</li>
 				<li>
-					<strong>Expand for debug information</strong> — the full intermediate values, if you want to
-					check the working.
+					<strong>Calculation details</strong> — pick any result to see its full worked calculation (formula,
+					your numbers, answer, and where the uncertainty comes from), a table of every input and where
+					it came from, and the raw data for troubleshooting.
 				</li>
 			</ul>
 		</div>
@@ -413,6 +414,10 @@
 	<p class="mt-4 text-sm">
 		Running or maintaining the deployment? See the
 		<a class="underline" href={resolve('/help/admin')}>Admin guide</a>.
+	</p>
+	<p class="mt-2 text-sm">
+		Scripting or building against the shared catalog? See the
+		<a class="underline" href={resolve('/help/api')}>API reference</a>.
 	</p>
 	<p class="mt-2 text-sm">
 		Source code, issues and releases:
