@@ -6,6 +6,9 @@
 	import MaterialInfo from '$lib/components/materialInfo.svelte';
 	import RefMatInfo from '$lib/components/refMatInfo.svelte';
 	import CollapsibleCard from '$lib/components/CollapsibleCard.svelte';
+	import InterferencePanel from '$lib/components/InterferencePanel.svelte';
+	import InterferenceRatioWarnings from '$lib/components/InterferenceRatioWarnings.svelte';
+	import InterferenceBreakdown from '$lib/components/InterferenceBreakdown.svelte';
 	import ComputedDisplay from '$lib/components/ComputedDisplay.svelte';
 	import ProgressIndicator from '$lib/components/ProgressIndicator.svelte';
 	import IsotopeViewer from '$lib/components/IsotopeViewer.svelte';
@@ -16,10 +19,16 @@
 	import { getAll as matIsoGA } from '../lib/NAAMath/MaterialIsotopeMath.ts';
 	import { getAll as MMGA } from '../lib/NAAMath/MultiMaterialMath.ts';
 	import { getAll as EGA } from '../lib/NAAMath/everythingMath.ts';
+	import {
+		applyInterferences,
+		remapInterferencesAfterRemoval,
+		type RemovedInterference
+	} from '../lib/NAAMath/interferenceMath.ts';
 
 	import type {
 		ConcUnitType,
 		CountData as CountDataType,
+		Interference,
 		IsotopeCatalogItem,
 		IsotopeInfo as IsotopeInfoType,
 		ReferenceMaterialCatalogCounting,
@@ -284,7 +293,8 @@
 			expandedIsotopes: Array.from(expandedIsotopes),
 			expandedReferences: Array.from(expandedReferences),
 			expandedUnknowns: Array.from(expandedUnknowns),
-			localIsotopeLinks
+			localIsotopeLinks,
+			interferences
 		};
 	}
 
@@ -353,6 +363,7 @@
 		);
 		isotopeReferenceMap = Array.isArray(saved.isotopeReferenceMap) ? saved.isotopeReferenceMap : [];
 		localIsotopeLinks = Array.isArray(saved.localIsotopeLinks) ? saved.localIsotopeLinks : [];
+		interferences = Array.isArray(saved.interferences) ? saved.interferences : [];
 
 		hydrateExpandedSet(expandedIsotopes, saved.expandedIsotopes ?? []);
 		hydrateExpandedSet(expandedReferences, saved.expandedReferences ?? []);
@@ -395,6 +406,8 @@
 		isotopeDup = {};
 		referenceDup = {};
 		localIsotopeLinks = [];
+		interferences = [];
+		removedInterferences = [];
 		relationshipFeedback = '';
 		relationshipConfirm = null;
 		relationshipPanelOpen = false;
@@ -465,6 +478,12 @@
 
 	// Proxy-measurement relationships ("A measures B") recorded this session.
 	let localIsotopeLinks = $state<LocalIsotopeLink[]>([]);
+
+	// Spectral interferences corrected by adaptive subtraction (isotope row links).
+	let interferences = $state<Interference[]>([]);
+	// Interferences dropped because one of their rows was deleted; shown as a
+	// warning until the user dismisses it (this session only).
+	let removedInterferences = $state<RemovedInterference[]>([]);
 	let relationshipPanelOpen = $state(false);
 	let relationshipFeedback = $state('');
 	let relationshipForm = $state<IsotopeRelationshipForm>();
@@ -1469,21 +1488,29 @@
 			.filter((w): w is { index: number; text: string } => w !== null)
 	);
 
+	// Interference correction (adaptive subtraction): every calculation below
+	// reads `mathMaterials`, a copy of `materials` whose interfered peaks hold
+	// corrected counts. The counts the user entered in `materials` are untouched.
+	let mathMaterials = $derived({
+		reference: materials.reference.map((ref) => applyInterferences(ref, interferences)),
+		unknown: materials.unknown.map((unk) => applyInterferences(unk, interferences))
+	});
+
 	// computed isotope information
 	let isoComp = $derived(mathIsotopeInfo.map(isoGA));
 
 	let matComp = $derived({
-		reference: materials.reference.map((ref) => matGA(ref)),
-		unknown: materials.unknown.map((unk) => matGA(unk))
+		reference: mathMaterials.reference.map((ref) => matGA(ref)),
+		unknown: mathMaterials.unknown.map((unk) => matGA(unk))
 	});
 	let matIsoComp = $derived(
 		mathIsotopeInfo.map((iso, index) => ({
-			reference: materials.reference.map((ref) => matIsoGA(ref, iso, index)),
-			unknown: materials.unknown.map((unk) => matIsoGA(unk, iso, index))
+			reference: mathMaterials.reference.map((ref) => matIsoGA(ref, iso, index)),
+			unknown: mathMaterials.unknown.map((unk) => matIsoGA(unk, iso, index))
 		}))
 	);
 	let multiMatComp = $derived(
-		materials.reference.map((ref) => materials.unknown.map((unk) => MMGA(ref, unk)))
+		mathMaterials.reference.map((ref) => mathMaterials.unknown.map((unk) => MMGA(ref, unk)))
 	);
 
 	const ENERGY_MATCH_TOLERANCE_KEV = 0.5;
@@ -1639,12 +1666,12 @@
 	});
 
 	let everythingComp = $derived(
-		materials.reference.length === 0
+		mathMaterials.reference.length === 0
 			? isotopeInfo.map(() => [] as ReturnType<typeof EGA>[])
 			: mathIsotopeInfo.map((iso, index) => {
 					const referenceIndex = getLinkedReferenceIndex(index);
-					const reference = materials.reference[referenceIndex] ?? materials.reference[0];
-					return materials.unknown.map((unk) => EGA(reference, unk, iso, index));
+					const reference = mathMaterials.reference[referenceIndex] ?? mathMaterials.reference[0];
+					return mathMaterials.unknown.map((unk) => EGA(reference, unk, iso, index));
 				})
 	);
 
@@ -2212,6 +2239,9 @@
 		});
 
 		remapExpandedAfterRemoval(expandedIsotopes, isotopeIndex);
+		const remapped = remapInterferencesAfterRemoval(interferences, isotopeIndex);
+		interferences = remapped.kept;
+		removedInterferences = [...removedInterferences, ...remapped.removed];
 		updateIsotopeReferenceMap(isotopeInfo.length, materials.reference.length);
 	}
 
@@ -2962,6 +2992,8 @@
 			<br />
 			<button type="button" onclick={addCustomIsotope}>Add custom isotope</button>
 
+			<InterferencePanel {isotopeInfo} {materials} bind:interferences bind:removedInterferences />
+
 			<div id="isotope-relationships" class="mt-8 scroll-mt-24">
 				<button
 					type="button"
@@ -3528,6 +3560,11 @@
 					</ul>
 				</div>
 			{/if}
+			{#if interferences.length > 0}
+				<div class="mb-4 space-y-2">
+					<InterferenceRatioWarnings bind:interferences {isotopeInfo} {materials} />
+				</div>
+			{/if}
 			<!--Display table & header with unit-->
 			<h3 class="text-xl font-bold">Predicted Concentrations</h3>
 			<!--Display a table here with isotopes as the columns and materials as the rows-->
@@ -3591,6 +3628,12 @@
 			</button>
 			<br /><br />
 
+			{#if interferences.length > 0}
+				<div class="mb-6">
+					<InterferenceBreakdown {interferences} {isotopeInfo} {materials} />
+				</div>
+			{/if}
+
 			{#if swaAuth.signInAvailable}
 				<section class="mt-4 space-y-2 rounded border border-primary-500 preset-tonal-primary p-4">
 					<h3 class="text-xl font-bold">Contribute to the shared catalog</h3>
@@ -3640,6 +3683,13 @@
 				<div class="mt-3 space-y-4">
 					<ComputedDisplay title="Isotope Information" data={isotopeInfo} />
 					<ComputedDisplay title="Material Information" data={materials} />
+					{#if interferences.length > 0}
+						<ComputedDisplay title="Interferences" data={interferences} />
+						<ComputedDisplay
+							title="Material Information (interference-corrected, used in the math)"
+							data={mathMaterials}
+						/>
+					{/if}
 					<ComputedDisplay level={4} title="Isotope Computed Values" data={isoComp} />
 					<ComputedDisplay level={4} title="Material Computed Values" data={matComp} />
 					<ComputedDisplay

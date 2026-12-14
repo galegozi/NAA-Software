@@ -111,4 +111,16 @@ describe('everythingMath concentration unit handling', () => {
 		expect(ppmResult).toBeCloseTo(2_000, 6);
 		expect(ppmResult / percentResult).toBeCloseTo(10_000, 4);
 	});
+
+	it('reports a non-negative uncertainty when the concentration is negative', () => {
+		// Negative unknown counts (e.g. an over-subtracted interference).
+		const result = getEverything(
+			createReferenceMaterial('ppm', 100),
+			createUnknownMaterial(-50),
+			createIsotope(),
+			0
+		);
+		expect(result.unknownConcentration).toBeLessThan(0);
+		expect(result.unknownConcentrationUncertaintyAbsolute).toBeGreaterThan(0);
+	});
 });

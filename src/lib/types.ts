@@ -65,6 +65,47 @@ export interface ReferenceMaterial extends BaseMaterialInfo {
 
 export type UnknownMaterial = BaseMaterialInfo;
 
+/**
+ * A spectral interference corrected by adaptive subtraction.
+ *
+ * The peak of isotope row `targetIndex` (the "dirty" peak) also contains
+ * counts from an interfering isotope. That interfering isotope has another,
+ * interference-free gamma line, entered as isotope row `interfererIndex` (the
+ * "clean" peak). `ratio` is the interfering isotope's clean:dirty count ratio
+ * (clean-peak counts / its counts under the dirty peak, same spectrum), so its
+ * contribution to the dirty peak is clean-peak net counts / `ratio`.
+ */
+export interface Interference {
+	id: string;
+	/** Isotope row whose peak is interfered (the "dirty" peak). */
+	targetIndex: number;
+	/** Isotope row holding the interfering isotope's clean peak. */
+	interfererIndex: number;
+	/** Interfering isotope's clean:dirty count ratio (> 0). */
+	ratio: number;
+	/** Absolute 1σ uncertainty of `ratio`; 0 or absent when unknown. */
+	ratioUncertainty?: number;
+	/**
+	 * What the dirty / clean rows were when the user last confirmed this link.
+	 * Links follow rows, so if a row is later edited into a different peak the
+	 * mismatch is shown as a warning for the user to resolve.
+	 */
+	targetRow?: InterferenceRowSnapshot;
+	interfererRow?: InterferenceRowSnapshot;
+	/**
+	 * The R the user said is correct despite a "≤ 0 counts" warning. The warning
+	 * stays quiet only while `ratio` still equals this value.
+	 */
+	acceptedRatio?: number;
+}
+
+/** The identity of a peak row: which isotope, at which energy. */
+export interface InterferenceRowSnapshot {
+	elementName: string;
+	isotopeName: string;
+	energy: number;
+}
+
 export interface Materials {
 	reference: ReferenceMaterial[];
 	unknown: UnknownMaterial[];
