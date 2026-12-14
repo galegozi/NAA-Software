@@ -38,7 +38,8 @@ describe('/+page.svelte', () => {
 		render(Page);
 
 		await page.getByRole('button', { name: 'Get Started' }).click();
-		await page.getByRole('button', { name: 'Next: Build Library' }).click();
+		// The step nav is rendered both above and below the step, so there are two.
+		await page.getByRole('button', { name: 'Next: Build Library' }).first().click();
 
 		// Still on step 1, with a validation message.
 		await expect
