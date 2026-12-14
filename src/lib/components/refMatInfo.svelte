@@ -40,7 +40,9 @@
 		isotopeInfo = [],
 		concentrationReadOnly = false,
 		selected = $bindable<Set<string>>(new Set<string>()),
-		usedIsotopeLabels = new Set<string>()
+		usedIsotopeLabels = new Set<string>(),
+		/** Analysis power level (kW) — a differing value here gets an inline warning. */
+		expectedReactorPower = null as number | null
 	} = $props();
 
 	// Initialize/rescale arrays reactively while preserving existing values
@@ -165,6 +167,7 @@
 	{isotopeInfo}
 	{canEditToggles}
 	disabledIsotopeLabels={usedIsotopeLabels}
+	{expectedReactorPower}
 	bind:selected
 />
 <br /><br />

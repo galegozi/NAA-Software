@@ -91,6 +91,10 @@
 	<ol class="mt-2 ml-5 list-decimal space-y-1">
 		<li><strong>Get Started</strong> on the welcome screen.</li>
 		<li>
+			<strong>Analysis details</strong> — give the analysis a title and (optionally) a description, the
+			reactor power level, and the detector and its position.
+		</li>
+		<li>
 			<strong>Select isotopes</strong> — add each gamma line you're measuring (e.g. Au-198 at 411.8&nbsp;keV),
 			from the catalog or by hand.
 		</li>
@@ -127,6 +131,29 @@
 				</li>
 				<li>
 					<strong>Light / Dark</strong> toggle and this <strong>Help</strong> link are top-right.
+				</li>
+			</ul>
+		</div>
+	</details>
+
+	<details class="guide__item">
+		<summary>Analysis details</summary>
+		<div>
+			<ul class="ml-5 list-disc">
+				<li>
+					<strong>Title</strong> and <strong>Description</strong> — what this analysis is, in your own
+					words.
+				</li>
+				<li>
+					<strong>Reactor power level</strong> (kW) — filled in automatically as the reactor power
+					of every reference and unknown material you add. If you leave it blank, it is taken from
+					the first material that has one. If any values disagree, a warning appears on every step
+					(and next to the material's power field) — in one analysis that is rare, so it is usually
+					a typo. <em>Use … kW for everything</em> sets them all to the analysis value.
+				</li>
+				<li>
+					<strong>Detector</strong> and <strong>Detector position</strong> (up to 10 characters) — which
+					detector counted the samples, and where.
 				</li>
 			</ul>
 		</div>

@@ -44,6 +44,14 @@
 		fissionInputs: FissionInputSummary[];
 		/** Ba-140 half-life and where it came from, when the La-140 correction uses it. */
 		bariumSource?: string;
+		/** Analysis-level details (title, description, power level, detector). */
+		analysis: {
+			title: string;
+			description: string;
+			powerLevel: number | null;
+			detector: string;
+			detectorPosition: string;
+		};
 		/** Everything, for the "raw data" view. */
 		rawData: Record<string, unknown>;
 	}
@@ -62,6 +70,7 @@
 		fissionResults,
 		fissionInputs,
 		bariumSource,
+		analysis,
 		rawData
 	}: Props = $props();
 
@@ -358,7 +367,21 @@
 				file, or it came from the shared catalog.
 			</p>
 
-			<h4 class="mt-4 mb-1 font-bold">Isotopes</h4>
+			<h4 class="mt-4 mb-1 font-bold">Analysis</h4>
+			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+				<dt class="font-semibold">Title</dt>
+				<dd>{analysis.title || '—'}</dd>
+				<dt class="font-semibold">Description</dt>
+				<dd class="whitespace-pre-line">{analysis.description || '—'}</dd>
+				<dt class="font-semibold">Reactor power level</dt>
+				<dd>{analysis.powerLevel !== null ? `${fmt(analysis.powerLevel)} kW` : '—'}</dd>
+				<dt class="font-semibold">Detector</dt>
+				<dd>{analysis.detector || '—'}</dd>
+				<dt class="font-semibold">Detector position</dt>
+				<dd>{analysis.detectorPosition || '—'}</dd>
+			</dl>
+
+			<h4 class="mt-5 mb-1 font-bold">Isotopes</h4>
 			<div class="overflow-x-auto">
 				<table class="w-full border-collapse text-sm">
 					<thead class="bg-surface-500/10">

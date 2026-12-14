@@ -22,9 +22,10 @@ class MemStorage {
 
 function makeDraft(overrides: Partial<AnalysisDraft> = {}): AnalysisDraft {
 	return {
-		version: 3,
+		version: 4,
 		step: 2,
 		title: 'Test run',
+		details: { description: 'Soils', powerLevel: 950, detector: 'HPGe-2', detectorPosition: 'P3' },
 		isotopeInfo: [
 			{
 				elementName: 'Gold',
@@ -143,6 +144,26 @@ describe('analysisDraft', () => {
 	it('ignores a draft written by an older version', () => {
 		window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...makeDraft(), version: 1 }));
 		expect(loadDraft()).toBeNull();
+	});
+
+	it('round-trips the analysis details', () => {
+		const draft = makeDraft();
+		saveDraft(draft);
+		expect(loadDraft()?.details).toEqual(draft.details);
+	});
+
+	it('migrates a v3 draft: shifts its step past the new details page and defaults details', () => {
+		const v3: Record<string, unknown> = { ...makeDraft(), version: 3, step: 2 };
+		delete v3.details;
+		window.localStorage.setItem(DRAFT_KEY, JSON.stringify(v3));
+		const loaded = loadDraft();
+		expect(loaded?.step).toBe(3);
+		expect(loaded?.details.powerLevel).toBeNull();
+	});
+
+	it('keeps a v3 draft on the welcome screen at step 0', () => {
+		window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...makeDraft(), version: 3, step: 0 }));
+		expect(loadDraft()?.step).toBe(0);
 	});
 
 	it('returns null when nothing is stored', () => {

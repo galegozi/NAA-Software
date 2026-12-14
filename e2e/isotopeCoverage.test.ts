@@ -13,6 +13,7 @@ test('unknown material can skip an isotope it was not measured for', async ({ pa
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	// Two plain (non-fission) isotopes so this test is unaffected by the
 	// fission-correction panel.

@@ -11,8 +11,10 @@ test('browser back/forward navigates the wizard steps', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('NAA Analysis Software');
 
-	// Welcome -> Step 1
+	// Welcome -> Analysis Details -> Step 1
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await expect(page.getByRole('heading', { name: 'Analysis Details' })).toBeVisible();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Step 1: Select Isotopes' })).toBeVisible();
 
 	// A custom isotope so step 1 validation lets us advance.
@@ -29,13 +31,17 @@ test('browser back/forward navigates the wizard steps', async ({ page }) => {
 		.click();
 	await expect(page.getByRole('heading', { name: 'Step 2: Build Library' })).toBeVisible();
 
-	// Back button: 2 -> 1 -> Welcome
+	// Back button: 2 -> 1 -> Analysis Details -> Welcome
 	await page.goBack();
 	await expect(page.getByRole('heading', { name: 'Step 1: Select Isotopes' })).toBeVisible();
 	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'Analysis Details' })).toBeVisible();
+	await page.goBack();
 	await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
 
-	// Forward button: Welcome -> 1 -> 2
+	// Forward button: Welcome -> Analysis Details -> 1 -> 2
+	await page.goForward();
+	await expect(page.getByRole('heading', { name: 'Analysis Details' })).toBeVisible();
 	await page.goForward();
 	await expect(page.getByRole('heading', { name: 'Step 1: Select Isotopes' })).toBeVisible();
 	await page.goForward();

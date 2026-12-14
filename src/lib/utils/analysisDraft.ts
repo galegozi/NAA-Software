@@ -12,9 +12,15 @@ import {
 	type FissionChoice,
 	type FissionManualEntry
 } from '$lib/utils/fissionInterference.js';
+import { parseAnalysisDetails, type AnalysisDetails } from '$lib/utils/analysisDetails.js';
 
 export const DRAFT_KEY = 'naa-analysis-draft';
-export const DRAFT_VERSION = 3;
+export const DRAFT_VERSION = 4;
+/**
+ * v3 drafts predate the "Analysis details" page (inserted at step 1). They are
+ * still loaded, with their step index shifted so they resume on the same page.
+ */
+const PREVIOUS_DRAFT_VERSION = 3;
 
 /** Legacy sign-in snapshot key (v2, sessionStorage). Migrated once, then dropped. */
 const LEGACY_KEY = 'naa-auth-redirect-state';
@@ -38,6 +44,8 @@ export type AnalysisDraft = {
 	version: number;
 	step: number;
 	title: string;
+	/** Description, power level and detector from the "Analysis details" page. */
+	details: AnalysisDetails;
 	isotopeInfo: IsotopeInfo[];
 	materials: {
 		reference: ReferenceMaterial[];
@@ -111,19 +119,24 @@ export function clearDraft(): void {
 	}
 }
 
-function parseDraft(raw: string | null, expectedVersion: number): AnalysisDraft | null {
+function parseDraft(raw: string | null, acceptedVersions: number[]): AnalysisDraft | null {
 	if (!raw) {
 		return null;
 	}
 	try {
 		const parsed = JSON.parse(raw) as Partial<AnalysisDraft>;
-		if (parsed?.version !== expectedVersion) {
+		if (typeof parsed?.version !== 'number' || !acceptedVersions.includes(parsed.version)) {
 			return null;
 		}
+		const savedStep = typeof parsed.step === 'number' ? parsed.step : 0;
+		// Drafts from before the Analysis details page (step 1) existed: shift
+		// every step after Welcome by one so they resume on the same page.
+		const step = parsed.version < DRAFT_VERSION && savedStep >= 1 ? savedStep + 1 : savedStep;
 		return {
 			version: DRAFT_VERSION,
-			step: typeof parsed.step === 'number' ? parsed.step : 0,
+			step,
 			title: typeof parsed.title === 'string' ? parsed.title : 'NAA Analysis',
+			details: parseAnalysisDetails(parsed.details),
 			isotopeInfo: Array.isArray(parsed.isotopeInfo) ? parsed.isotopeInfo : [],
 			materials: {
 				reference: Array.isArray(parsed.materials?.reference) ? parsed.materials!.reference : [],
@@ -166,7 +179,10 @@ export function loadDraft(): AnalysisDraft | null {
 		return null;
 	}
 
-	const current = parseDraft(window.localStorage.getItem(DRAFT_KEY), DRAFT_VERSION);
+	const current = parseDraft(window.localStorage.getItem(DRAFT_KEY), [
+		DRAFT_VERSION,
+		PREVIOUS_DRAFT_VERSION
+	]);
 	if (current) {
 		return current;
 	}
@@ -175,7 +191,7 @@ export function loadDraft(): AnalysisDraft | null {
 		const legacyRaw = window.sessionStorage.getItem(LEGACY_KEY);
 		if (legacyRaw) {
 			window.sessionStorage.removeItem(LEGACY_KEY);
-			return parseDraft(legacyRaw, LEGACY_VERSION);
+			return parseDraft(legacyRaw, [LEGACY_VERSION]);
 		}
 	} catch {
 		// ignore

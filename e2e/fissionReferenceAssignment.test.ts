@@ -18,6 +18,7 @@ test('every reference material covering a fission isotope shows its uranium box'
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	// La-140 (idx 0) + Ce-141 (idx 1) — both known fission products, uranium
 	// not analysed. Standard (flat-factor) correction for both.
@@ -113,6 +114,7 @@ test('special La-140 needs no factor and still gets its uranium fields', async (
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
 	await page.getByLabel('Element Name').nth(0).fill('Lanthanum');

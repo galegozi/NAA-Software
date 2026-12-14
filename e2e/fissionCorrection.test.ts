@@ -15,6 +15,7 @@ test('fission-interference correction is applied and shown on Review', async ({ 
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	// --- Step 1: two isotopes -------------------------------------------------
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
@@ -115,6 +116,7 @@ test('fission correction applies from hand-typed uranium concentrations when ura
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
 	await page.getByLabel('Element Name').fill('Cerium');
@@ -186,6 +188,7 @@ test('La-140 correction is blocked until the Ba-140 half-life is given', async (
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	// La-140 (idx 0) + Uranium (idx 1).
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
@@ -267,6 +270,7 @@ test('Ba-140 half-life pre-fills from an analysed Ba-140 isotope', async ({ page
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
 	await page.getByLabel('Element Name').nth(0).fill('Lanthanum');
@@ -365,6 +369,7 @@ test('La-140 correction applies from hand-typed uranium concentrations when uran
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
 	await page.getByLabel('Element Name').fill('Lanthanum');

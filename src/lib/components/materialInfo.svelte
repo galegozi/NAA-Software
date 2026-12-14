@@ -5,6 +5,7 @@
 	import type { MaestroParsedData, MaestroRoiEntry } from '$lib/NAAMath/types.js';
 	import MaestroUpload from './maestroUpload.svelte';
 	import { getBaseMaterialErrors } from '$lib/utils/materialValidation.js';
+	import { isPowerSet } from '$lib/utils/analysisDetails.js';
 
 	let {
 		isotopeCount,
@@ -36,7 +37,9 @@
 		isotopeInfo = $bindable([]),
 		canEditToggles = $bindable(false),
 		disabledIsotopeLabels = new Set<string>(),
-		selected = $bindable(new Set<string>())
+		selected = $bindable(new Set<string>()),
+		/** Analysis power level (kW) — a differing value here gets an inline warning. */
+		expectedReactorPower = null as number | null
 	} = $props();
 
 	$effect(() => {
@@ -456,6 +459,12 @@
 	/>
 	{#if showErrors && !Number.isFinite(materialInfo.reactorPower)}
 		<span class="field-error">Reactor Power must be a valid number</span>
+	{/if}
+	{#if isPowerSet(expectedReactorPower) && isPowerSet(materialInfo.reactorPower) && materialInfo.reactorPower !== expectedReactorPower}
+		<span class="text-sm text-warning-700-300">
+			⚠ Differs from the analysis power level ({expectedReactorPower} kW). Disagreeing power levels
+			are rare — please double-check.
+		</span>
 	{/if}
 </label>
 <label class="label">

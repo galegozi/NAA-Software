@@ -134,9 +134,19 @@
 		getBackButtonText,
 		getNextButtonText,
 		getProgressPercentage,
+		getDisplayStepNumber,
 		getStepTitle,
-		getStepType
+		getStepType,
+		TOTAL_STEPS
 	} from '$lib/utils/stepUtils.js';
+	import {
+		DEFAULT_ANALYSIS_DETAILS,
+		DETECTOR_POSITION_MAX_LENGTH,
+		applyPowerLevel,
+		findPowerLevelDisagreement,
+		isPowerSet,
+		type AnalysisDetails
+	} from '$lib/utils/analysisDetails.js';
 
 	type IsotopeMeasurementLink = {
 		id: string;
@@ -315,9 +325,10 @@
 
 	function currentDraft(): AnalysisDraft {
 		return {
-			version: 3,
+			version: 4,
 			step,
 			title,
+			details: analysisDetails,
 			isotopeInfo,
 			materials,
 			referenceIsotopeSelections: referenceIsotopeSelections.map((selection) =>
@@ -387,6 +398,8 @@
 
 		step = Math.min(Math.max(saved.step ?? 0, 0), REVIEW_STEP);
 		title = saved.title ?? 'NAA Analysis';
+		analysisDetails = { ...saved.details };
+		lastAppliedPowerLevel = saved.details.powerLevel;
 		isotopeInfo = Array.isArray(saved.isotopeInfo) ? saved.isotopeInfo : [];
 
 		materials = {
@@ -434,6 +447,8 @@
 		clearDraft();
 		goToStep(0, { replace: true });
 		title = 'NAA Analysis';
+		analysisDetails = { ...DEFAULT_ANALYSIS_DETAILS };
+		lastAppliedPowerLevel = null;
 		isotopeInfo = [];
 		isoRef = [];
 		materials = { reference: [], unknown: [] };
@@ -1677,6 +1692,11 @@
 	});
 
 	let title = $state('NAA Analysis');
+	// Description / power level / detector from the "Analysis details" page.
+	let analysisDetails = $state<AnalysisDetails>({ ...DEFAULT_ANALYSIS_DETAILS });
+	// The power level last pushed into the materials (plain variable — not
+	// reactive on purpose). Materials still holding it follow a later change.
+	let lastAppliedPowerLevel: number | null = null;
 
 	// array of isotope information
 	let isotopeInfo: IsotopeInfoType[] = $state([]);
@@ -2383,7 +2403,72 @@
 	let stepType = $derived(getStepType(step));
 	let progressPercentage = $derived(getProgressPercentage(step));
 	const totalSteps = REVIEW_STEP;
-	let showProgress = $derived(step > 0);
+	let displayStepNumber = $derived(getDisplayStepNumber(step));
+	let showProgress = $derived(displayStepNumber !== null);
+
+	/** A new custom material starts with the analysis power level, when one is entered. */
+	function withAnalysisPower<T extends { reactorPower: number }>(material: T): T {
+		const power = analysisDetails.powerLevel;
+		return isPowerSet(power) ? { ...material, reactorPower: power } : material;
+	}
+
+	// Push power-level edits into the materials: blank ones, and ones still on
+	// the previous analysis value, follow; hand-entered different values stay
+	// (and show up in the disagreement warning instead).
+	$effect(() => {
+		const next = analysisDetails.powerLevel;
+		untrack(() => {
+			if (!isPowerSet(next) || next === lastAppliedPowerLevel) {
+				return;
+			}
+			const previous = lastAppliedPowerLevel;
+			const reference = applyPowerLevel(materials.reference, previous, next);
+			const unknown = applyPowerLevel(materials.unknown, previous, next);
+			if (reference !== materials.reference || unknown !== materials.unknown) {
+				materials = { ...materials, reference, unknown };
+			}
+			lastAppliedPowerLevel = next;
+		});
+	});
+
+	// The other direction: while the analysis power level is blank, adopt the
+	// first power level a material gets (typed, or from a catalog reference).
+	// Only reacts to material changes, so clearing the field to retype it on the
+	// Analysis details page doesn't immediately refill it.
+	$effect(() => {
+		const firstPower = [...materials.reference, ...materials.unknown]
+			.map((m) => m.reactorPower)
+			.find(isPowerSet);
+		untrack(() => {
+			if (firstPower !== undefined && !isPowerSet(analysisDetails.powerLevel)) {
+				analysisDetails.powerLevel = firstPower;
+			}
+		});
+	});
+
+	let powerDisagreement = $derived(
+		findPowerLevelDisagreement(analysisDetails.powerLevel, [
+			...materials.reference.map((m, i) => ({
+				label: m.NETL_code || m.sampleName || `Reference ${i + 1}`,
+				power: m.reactorPower
+			})),
+			...materials.unknown.map((m, i) => ({
+				label: m.NETL_code || m.sampleName || `Unknown ${i + 1}`,
+				power: m.reactorPower
+			}))
+		])
+	);
+
+	/** Set every material (and the analysis) to one power level. */
+	function useOnePowerLevel(power: number) {
+		analysisDetails.powerLevel = power;
+		lastAppliedPowerLevel = power;
+		materials = {
+			...materials,
+			reference: materials.reference.map((m) => ({ ...m, reactorPower: power })),
+			unknown: materials.unknown.map((m) => ({ ...m, reactorPower: power }))
+		};
+	}
 
 	// Memoized function to prevent recreation on every render
 	let getRoiIndexFn = $derived((roiData: { centroid: number }[]) =>
@@ -2797,7 +2882,9 @@
 		nextReference.NETL_code = sourceMaterial.NETL_code;
 		nextReference.sampleName = sourceMaterial.sampleName;
 		nextReference.mass = sourceMaterial.mass;
-		nextReference.reactorPower = sourceMaterial.reactorPower ?? 0;
+		nextReference.reactorPower = isPowerSet(sourceMaterial.reactorPower)
+			? sourceMaterial.reactorPower
+			: (withAnalysisPower(nextReference).reactorPower ?? 0);
 		nextReference.irradiationTime = sourceMaterial.irradiationTime;
 		nextReference.irradiationEnd = sourceMaterial.irradiationEnd;
 		nextReference.measurementStartTime = sourceMaterial.measurementStartTime;
@@ -3061,7 +3148,7 @@
 
 		materials = {
 			...materials,
-			reference: [...materials.reference, createReferenceMaterial(isotopeCount)]
+			reference: [...materials.reference, withAnalysisPower(createReferenceMaterial(isotopeCount))]
 		};
 		referenceIsotopeSelections = [...referenceIsotopeSelections, new Set<string>()];
 		referenceCatalogItemIds = [...referenceCatalogItemIds, null];
@@ -3124,7 +3211,7 @@
 	function addUnknown() {
 		materials = {
 			...materials,
-			unknown: [...materials.unknown, createUnknownMaterial(isotopeCount)]
+			unknown: [...materials.unknown, withAnalysisPower(createUnknownMaterial(isotopeCount))]
 		};
 		matRefs.unknown = [...matRefs.unknown, undefined];
 		unknownIsotopeSelections = [...unknownIsotopeSelections, new Set<string>()];
@@ -3637,6 +3724,32 @@
 	{/if}
 {/snippet}
 
+{#snippet powerLevelWarning()}
+	{#if powerDisagreement}
+		<div class="mb-4 space-y-2 rounded border border-warning-500 preset-tonal-warning p-3 text-sm">
+			<p class="font-bold">⚠ Reactor power levels disagree</p>
+			<ul class="ml-4 list-disc">
+				{#each powerDisagreement.values as entry (entry.power)}
+					<li><strong>{entry.power} kW</strong> — {entry.sources.join(', ')}</li>
+				{/each}
+			</ul>
+			<p>
+				Different power levels within one analysis are rare. Please check whether one of these is a
+				typo.
+			</p>
+			{#if isPowerSet(analysisDetails.powerLevel)}
+				<button
+					type="button"
+					class="btn preset-tonal-surface"
+					onclick={() => useOnePowerLevel(analysisDetails.powerLevel as number)}
+				>
+					Use {analysisDetails.powerLevel} kW for everything
+				</button>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet fissionModeBadge(isLanthanumFlag: boolean)}
 	<span
 		class="ml-1 inline-block rounded px-1.5 py-0.5 align-middle text-xs font-semibold {isLanthanumFlag
@@ -3670,7 +3783,11 @@
 	<br />
 
 	{#if showProgress}
-		<ProgressIndicator currentStep={step} {totalSteps} percentage={progressPercentage} />
+		<ProgressIndicator
+			currentStep={displayStepNumber ?? 0}
+			totalSteps={TOTAL_STEPS}
+			percentage={progressPercentage}
+		/>
 	{/if}
 
 	{#if validationErrors.length > 0}
@@ -3697,11 +3814,6 @@
 
 		{#if stepType === StepType.WELCOME}
 			<p>Welcome to the NAA Analysis software!</p>
-			<br />
-			<label class="label">
-				<span>To start, please enter an experiment title:</span>
-				<input class="input w-50" type="text" bind:value={title} />
-			</label>
 			<br />
 			<p>
 				This version is a beta release. Some things may not be perfect, but you should expect good
@@ -3768,6 +3880,59 @@
 				reference material to the shared catalog (when signed in) is the only action that sends data
 				off your device.
 			</p>
+		{:else if stepType === StepType.ANALYSIS_DETAILS}
+			<h2 class="text-2xl font-bold">{stepTitle}</h2>
+			<p>Describe this analysis. All fields are optional and can be changed at any time.</p>
+			<br />
+			{@render powerLevelWarning()}
+			<div class="max-w-2xl space-y-4">
+				<label class="label">
+					<span class="font-semibold">Experiment title</span>
+					<input class="input" type="text" bind:value={title} />
+				</label>
+				<label class="label">
+					<span class="font-semibold">Description</span>
+					<textarea
+						class="textarea"
+						rows="5"
+						placeholder="e.g., purpose of the run, sample batch, anything worth remembering"
+						bind:value={analysisDetails.description}></textarea>
+				</label>
+				<label class="label">
+					<span class="font-semibold">Reactor power level (kW)</span>
+					<input
+						class="input w-50"
+						type="number"
+						step="any"
+						min="0"
+						placeholder="e.g., 950"
+						bind:value={analysisDetails.powerLevel}
+					/>
+					<span class="text-sm text-surface-600-400">
+						Filled in automatically as the reactor power of every reference and unknown material you
+						add. You can still change it on an individual material.
+					</span>
+				</label>
+				<label class="label">
+					<span class="font-semibold">Detector</span>
+					<input
+						class="input"
+						type="text"
+						placeholder="Name of the detector"
+						bind:value={analysisDetails.detector}
+					/>
+				</label>
+				<label class="label">
+					<span class="font-semibold">Detector position</span>
+					<input
+						class="input w-32"
+						type="text"
+						maxlength={DETECTOR_POSITION_MAX_LENGTH}
+						placeholder="e.g., P3"
+						bind:value={analysisDetails.detectorPosition}
+					/>
+				</label>
+			</div>
 		{:else if stepType === StepType.SELECT_ISOTOPES}
 			<h2 class="text-2xl font-bold">{stepTitle}</h2>
 			<p>Add the isotopes you want to analyze.</p>
@@ -4375,6 +4540,7 @@
 			<h2 class="text-2xl font-bold">{stepTitle}</h2>
 			<p>Add reference materials, then assign one to each isotope.</p>
 			<br />
+			{@render powerLevelWarning()}
 
 			{@render unreviewedFissionNotice()}
 
@@ -4485,6 +4651,7 @@
 							bind:selected={referenceIsotopeSelections[index]}
 							bind:refMatInfo={materials.reference[index]}
 							bind:this={matRefs.reference[index]}
+							expectedReactorPower={analysisDetails.powerLevel}
 						/>
 						{#if !hasUraniumAnalyzed}
 							{#each fissionUraniumEntryTargets.filter( (candidate) => fissionStandardEntryShowsOnReference(candidate.index, index) ) as candidate (candidate.index)}
@@ -4845,6 +5012,7 @@
 			<h2 class="text-2xl font-bold">{stepTitle}</h2>
 			<p>Add the unknown materials you want to analyze.</p>
 			<br />
+			{@render powerLevelWarning()}
 
 			{@render unreviewedFissionNotice()}
 
@@ -4867,6 +5035,7 @@
 							bind:this={matRefs.unknown[index]}
 							bind:materialInfo={materials.unknown[index]}
 							canEditToggles={true}
+							expectedReactorPower={analysisDetails.powerLevel}
 							bind:selected={unknownIsotopeSelections[index]}
 						/>
 						{#if !hasUraniumAnalyzed}
@@ -4952,6 +5121,7 @@
 			<h2 class="text-2xl font-bold">{stepTitle}</h2>
 			<p>Review your inputs and the computed results below.</p>
 			<br /><br />
+			{@render powerLevelWarning()}
 			{#if countingModeMismatches.length > 0}
 				<div class="mb-4 space-y-1 rounded border border-warning-500 preset-tonal-warning p-3">
 					<p class="font-bold">⚠ Counting-mode mismatch</p>
@@ -5444,7 +5614,9 @@
 				{fissionResults}
 				fissionInputs={calculationFissionInputs}
 				bariumSource={calculationBariumSource}
+				analysis={{ title, ...analysisDetails }}
 				rawData={{
+					analysis: { title, ...analysisDetails },
 					isotopes: isotopeInfo,
 					isotopesUsedInMath: mathIsotopeInfo,
 					materials,

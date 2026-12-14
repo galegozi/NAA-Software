@@ -14,6 +14,7 @@ test('fission-interference prompt appears for a fission product and records a ch
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Get Started' }).click();
+	await page.getByRole('button', { name: 'Next: Select Isotopes' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Step 1: Select Isotopes' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add custom isotope' }).click();
