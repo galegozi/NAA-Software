@@ -43,6 +43,7 @@ function makeDraft(overrides: Partial<AnalysisDraft> = {}): AnalysisDraft {
 		expandedReferences: [],
 		expandedUnknowns: [],
 		localIsotopeLinks: [],
+		interferences: [],
 		...overrides
 	};
 }
@@ -80,6 +81,49 @@ describe('analysisDraft', () => {
 		});
 		saveDraft(draft);
 		expect(loadDraft()?.localIsotopeLinks).toEqual(draft.localIsotopeLinks);
+	});
+
+	it('round-trips interferences', () => {
+		const draft = makeDraft({
+			interferences: [
+				{
+					id: 'i1',
+					targetIndex: 0,
+					interfererIndex: 1,
+					ratio: 2,
+					ratioUncertainty: 0.1,
+					targetRow: { elementName: 'Cobalt', isotopeName: 'Co-60', energy: 1332.5 },
+					interfererRow: { elementName: 'Europium', isotopeName: 'Eu-152', energy: 1408 }
+				},
+				{ id: 'i2', targetIndex: 1, interfererIndex: 0, ratio: 0.5 }
+			]
+		});
+		saveDraft(draft);
+		expect(loadDraft()?.interferences).toEqual(draft.interferences);
+	});
+
+	it('loads a v3 draft saved before interferences existed with an empty list', () => {
+		const { interferences: _omitted, ...older } = makeDraft();
+		void _omitted;
+		window.localStorage.setItem(DRAFT_KEY, JSON.stringify(older));
+		expect(loadDraft()?.interferences).toEqual([]);
+	});
+
+	it('keeps a half-filled interference (ratio not entered yet) and drops malformed ones', () => {
+		window.localStorage.setItem(
+			DRAFT_KEY,
+			JSON.stringify({
+				...makeDraft(),
+				interferences: [
+					{ id: 'ok', targetIndex: 0, interfererIndex: 1, ratio: null },
+					{ id: 'bad', targetIndex: 'x', interfererIndex: 1, ratio: 2 },
+					'junk'
+				]
+			})
+		);
+		const loaded = loadDraft()?.interferences ?? [];
+		expect(loaded.map((i) => i.id)).toEqual(['ok']);
+		expect(loaded[0].ratio).toBeNaN();
 	});
 
 	it('clearDraft removes the stored draft', () => {

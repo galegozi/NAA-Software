@@ -5,7 +5,8 @@
  * redirect, a refresh, or an accidental tab close never costs re-entry. The
  * draft is only cleared explicitly ("Start new analysis").
  */
-import type { IsotopeInfo, ReferenceMaterial, UnknownMaterial } from '$lib/types.js';
+import type { Interference, IsotopeInfo, ReferenceMaterial, UnknownMaterial } from '$lib/types.js';
+import { parseInterferences } from '$lib/NAAMath/interferenceMath.js';
 
 export const DRAFT_KEY = 'naa-analysis-draft';
 export const DRAFT_VERSION = 3;
@@ -44,6 +45,11 @@ export type AnalysisDraft = {
 	expandedReferences: number[];
 	expandedUnknowns: number[];
 	localIsotopeLinks: LocalIsotopeLink[];
+	/**
+	 * Spectral interferences corrected by adaptive subtraction. Added after v3
+	 * without a version bump: drafts saved before it load with an empty list.
+	 */
+	interferences: Interference[];
 };
 
 function hasLocalStorage(): boolean {
@@ -106,7 +112,8 @@ function parseDraft(raw: string | null, expectedVersion: number): AnalysisDraft 
 			expandedIsotopes: Array.isArray(parsed.expandedIsotopes) ? parsed.expandedIsotopes : [],
 			expandedReferences: Array.isArray(parsed.expandedReferences) ? parsed.expandedReferences : [],
 			expandedUnknowns: Array.isArray(parsed.expandedUnknowns) ? parsed.expandedUnknowns : [],
-			localIsotopeLinks: Array.isArray(parsed.localIsotopeLinks) ? parsed.localIsotopeLinks : []
+			localIsotopeLinks: Array.isArray(parsed.localIsotopeLinks) ? parsed.localIsotopeLinks : [],
+			interferences: parseInterferences(parsed.interferences)
 		};
 	} catch {
 		return null;

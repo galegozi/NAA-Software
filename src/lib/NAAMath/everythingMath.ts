@@ -166,7 +166,9 @@ function getNumUnknownConcUncertainty(
 ) : number {
 	const percUncertainty = getUnknownConcentrationUncertainty(refMaterial, unkMaterial, isotope, isotopeIndex);
 	const unkConc = getUnknownConcentration(refMaterial, unkMaterial, isotope, isotopeIndex);
-	return (percUncertainty / 100) * unkConc;
+	// An uncertainty is a magnitude: a negative concentration (e.g. an
+	// over-subtracted interference) must not give a negative ±.
+	return Math.abs((percUncertainty / 100) * unkConc);
 }
 
 function getConcentrationDetectionLimit(
