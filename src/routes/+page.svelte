@@ -2751,15 +2751,11 @@
 			<p>Note: This software has NOT gone through formal validation or verification processes.</p>
 			<br />
 			<p>
-				In this version (v{APP_VERSION}), the main focus is to work on small bug fixes and
-				improvements after the big 7.0 release.
+				In this version (v{APP_VERSION}), the main focus is the interferences.
 			</p>
+			<p>Version 7.2 and 8.0 are both available as developer alphas.</p>
 			<br />
 			<h2 class="text-2xl font-bold">Next planned releases</h2>
-			<ol class="ml-6 list-outside list-decimal">
-				<li>Version 7.2: Fission Correction</li>
-				<li>Version 8.0: Interference</li>
-			</ol>
 			<br />
 			<h2 class="text-2xl font-bold">
 				Future additions, not planned yet (note: can be implemented in any order):
